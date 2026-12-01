@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Catch · Tamayo Games</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .stage { position: relative; max-width: 400px; margin: 0 auto; }
+  canvas {
+    display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 18px;
+    border: 1px solid var(--line); touch-action: none; background: #0b0a18;
+  }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; border-radius: 18px; background: rgba(11, 10, 24, .78);
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h2 { margin: 0 0 8px; font-size: 30px; }
+  .overlay p { margin: 0 0 20px; color: var(--muted); }
+  .bar { justify-content: space-between; max-width: 400px; margin: 0 auto 12px; }
+  .hint { text-align: center; color: var(--muted); font-size: 14px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="logo" href="./">tamayo<span>games</span></a>
+    <a class="back" href="./">← All games</a>
+  </div>
+  <h1>Lantern Catch</h1>
+
+  <div class="stats bar">
+    <span>Score <b id="score">0</b></span>
+    <span>Lives <b id="lives">❤️❤️❤️</b></span>
+    <span>Best <b id="best">0</b></span>
+  </div>
+  <div class="stage">
+    <canvas id="cv" width="800" height="1200"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">🏮 Lantern Catch</h2>
+      <p id="ovText">Catch lanterns. Avoid the red sparks.<br>It gets faster as you go.</p>
+      <button class="btn" id="startBtn">Play</button>
+    </div>
+  </div>
+  <p class="hint">Move with your mouse, finger, or ← → keys.</p>
+</div>
+<script>
+(() => {
+  const W = 400, H = 600, KEY = 'tamayo.lanterns.best';
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.scale(cv.width / W, cv.height / H);
+  const $ = (id) => document.getElementById(id);
+  const overlay = $('overlay');
+
+  const loadBest = () => { try { return +localStorage.getItem(KEY) || 0; } catch { return 0; } };
+  const saveBest = (v) => { try { localStorage.setItem(KEY, String(v)); } catch {} };
+  let best = loadBest();
+  $('best').textContent = best;
+
+  const stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.4 + .3, a: Math.random() }));
+
+  let player, items, particles, score, lives, spawnIn, running, last, targetX, flash, keys = {};
+
+  function reset() {
+    player = { x: W / 2, y: H - 46, w: 78, h: 16 };
+    items = []; particles = [];
+    score = 0; lives = 3; spawnIn = 0.6; flash = 0; targetX = null;
+    hud();
+  }
+  function hud() {
+    $('score').textContent = score;
+    $('lives').textContent = lives > 0 ? '❤️'.repeat(lives) : '–';
+    $('best').textContent = best;
+  }
+
+  function spawn() {
+    const bad = Math.random() < Math.min(0.45, 0.22 + score * 0.008);
+    const speed = Math.min(430, 150 + score * 5) * (0.85 + Math.random() * 0.3);
+    items.push({ x: 20 + Math.random() * (W - 40), y: -20, r: bad ? 11 : 14, vy: speed, bad, t: Math.random() * 6 });
+  }
+
+  function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 40 + Math.random() * 140;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.6, color });
+    }
+  }
+
+  function step(dt) {
+    const speed = 420;
+    if (keys.left) { player.x -= speed * dt; targetX = null; }
+    if (keys.right) { player.x += speed * dt; targetX = null; }
+    if (targetX !== null) player.x += (targetX - player.x) * Math.min(1, dt * 14);
+    player.x = Math.max(player.w / 2, Math.min(W - player.w / 2, player.x));
+
+    spawnIn -= dt;
+    if (spawnIn <= 0) { spawn(); spawnIn = Math.max(0.32, 0.85 - score * 0.012) * (0.7 + Math.random() * 0.6); }
+
+    for (const it of items) {
+      it.t += dt; it.y += it.vy * dt; it.x += Math.sin(it.t * 2) * 12 * dt;
+      const hitY = it.y + it.r >= player.y && it.y - it.r <= player.y + player.h;
+      const hitX = Math.abs(it.x - player.x) <= player.w / 2 + it.r * 0.6;
+      if (!it.gone && hitY && hitX) {
+        it.gone = true;
+        if (it.bad) { lives--; flash = 0.25; burst(it.x, it.y, '#fb7185', 18); }
+        else { score++; burst(it.x, it.y, '#ffb547', 12); }
+        hud();
+        if (lives <= 0) return gameOver();
+      }
+      if (it.y - it.r > H) it.gone = true;
+    }
+    items = items.filter((it) => !it.gone);
+    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt; }
+    particles = particles.filter((p) => p.life > 0);
+    flash = Math.max(0, flash - dt);
+  }
+
+  function drawLantern(x, y, r, t) {
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r * 2.4);
+    g.addColorStop(0, 'rgba(255,181,71,.55)'); g.addColorStop(1, 'rgba(255,181,71,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath(); ctx.ellipse(x, y, r * 0.85, r, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath(); ctx.ellipse(x, y + 1, r * 0.35, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(x - r * 0.4, y - r - 3, r * 0.8, 3);
+    ctx.fillRect(x - r * 0.4, y + r, r * 0.8, 3);
+  }
+  function drawSpark(x, y, r, t) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * 4);
+    ctx.fillStyle = '#fb7185'; ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.45 : r * 1.15, a = (i / 10) * Math.PI * 2;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe4e6'; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw(time) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0b0a18'); sky.addColorStop(1, '#2a1f4a');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(time / 900 + s.a * 6));
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const it of items) it.bad ? drawSpark(it.x, it.y, it.r, it.t) : drawLantern(it.x, it.y, it.r, it.t);
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / 0.6); ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+    // basket
+    const { x, y, w, h } = player;
+    ctx.fillStyle = '#5eead4';
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, h, 8); ctx.fill();
+    ctx.fillStyle = '#134e4a';
+    ctx.fillRect(x - w / 2 + 8, y + h / 2 - 1, w - 16, 2);
+    if (flash > 0) { ctx.fillStyle = `rgba(251,113,133,${flash * 1.6})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  function frame(time) {
+    if (!running) return;
+    const dt = Math.min(0.05, (time - last) / 1000 || 0);
+    last = time;
+    step(dt);
+    draw(time);
+    if (running) requestAnimationFrame(frame);
+  }
+
+  function start() {
+    reset();
+    overlay.hidden = true;
+    running = true;
+    last = performance.now();
+    requestAnimationFrame(frame);
+  }
+  function gameOver() {
+    running = false;
+    const isBest = score > best;
+    if (isBest) { best = score; saveBest(best); }
+    hud();
+    draw(performance.now());
+    $('ovTitle').textContent = isBest && score > 0 ? '🎉 New best!' : 'Game over';
+    $('ovText').textContent = `You caught ${score} lantern${score === 1 ? '' : 's'}.`;
+    $('startBtn').textContent = 'Play again';
+    overlay.hidden = false;
+  }
+
+  // controls
+  const setLR = (e, down) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') { keys.left = down; e.preventDefault(); }
+    if (e.key === 'ArrowRight' || e.key === 'd') { keys.right = down; e.preventDefault(); }
+    if (down && (e.key === ' ' || e.key === 'Enter') && !running) { e.preventDefault(); start(); }
+  };
+  addEventListener('keydown', (e) => setLR(e, true));
+  addEventListener('keyup', (e) => setLR(e, false));
+  cv.addEventListener('pointermove', (e) => {
+    const r = cv.getBoundingClientRect();
+    targetX = ((e.clientX - r.left) / r.width) * W;
+  });
+  cv.addEventListener('pointerdown', (e) => {
+    const r = cv.getBoundingClientRect();
+    targetX = ((e.clientX - r.left) / r.width) * W;
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
+  $('startBtn').addEventListener('click', start);
+
+  reset();
+  draw(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+:root {
+  --bg: #12101f; --panel: #1d1a33; --ink: #f4f1ff; --muted: #a59fc7;
+  --accent: #ffb547; --accent2: #5eead4; --danger: #fb7185; --line: #2e2a4d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  padding: 0 16px;
+}
+a { color: var(--accent2); }
+.wrap { max-width: 880px; margin: 0 auto; padding: 32px 0 48px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+.logo { font-weight: 800; font-size: 22px; text-decoration: none; color: var(--ink); letter-spacing: -.01em; }
+.logo span { color: var(--accent); }
+.back { color: var(--muted); text-decoration: none; font-size: 14px; }
+.back:hover { color: var(--ink); }
+h1 { font-size: clamp(32px, 7vw, 52px); line-height: 1.05; margin: 8px 0 12px; letter-spacing: -.02em; }
+.sub { color: var(--muted); margin: 0 0 32px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.tile {
+  display: block; text-decoration: none; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px;
+  transition: transform .15s, border-color .15s;
+}
+.tile:hover { transform: translateY(-3px); border-color: var(--accent); }
+.tile .icon { font-size: 40px; }
+.tile h2 { margin: 10px 0 4px; font-size: 20px; }
+.tile p { margin: 0; color: var(--muted); font-size: 15px; }
+.btn {
+  appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+  background: var(--accent); color: #241a05; padding: 10px 20px; border-radius: 999px;
+}
+.btn:hover { filter: brightness(1.08); }
+.stats { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; color: var(--muted); margin-bottom: 16px; }
+.stats b { color: var(--ink); }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px 0; }
